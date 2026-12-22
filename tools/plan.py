@@ -114,13 +114,17 @@ def plan_fuer(fall, r, rang_info):
     if len(ysteps) != len(steps_api): raise Aus("Schrittzahl in YAML und Lauf stimmt nicht ueberein")
     standard_dir = ((j.get("defaults") or {}).get("run") or {}).get("working-directory") or \
                    ((wf.get("defaults") or {}).get("run") or {}).get("working-directory")
-    schritte, ignoriert, node, pmv, nodefile = [], [], None, None, None
+    schritte, ignoriert, node, pmv, nodefile, tiefe, bunv = [], [], None, None, None, "1", None
     for i in range(fehl + 1):
         y, a = ysteps[i], steps_api[i]
         if i < fehl and a["conclusion"] != "success": continue
         if "uses" in y:
             u = rendern(y["uses"], ctx); w = {k: rendern(v, ctx) for k, v in (y.get("with") or {}).items()}
             if i == fehl: raise Aus("Zielschritt ist eine Action: " + u[:50])
+            if u.startswith("./"): raise Aus("lokale Action vor dem Ziel: " + u[:50])
+            if u.startswith("actions/checkout") and w.get("fetch-depth") is not None and not w.get("repository") and not w.get("path"):
+                tiefe = s(w["fetch-depth"])
+            if u.startswith("oven-sh/setup-bun"): bunv = w.get("bun-version")
             if u.startswith("actions/setup-node"): node, nodefile = w.get("node-version"), w.get("node-version-file")
             elif u.startswith("pnpm/action-setup"): pmv = w.get("version")
             else: ignoriert.append(u.split("@")[0])
@@ -136,7 +140,7 @@ def plan_fuer(fall, r, rang_info):
     pm = "pnpm" if re.search(r"\bpnpm\b", alles) else "yarn" if re.search(r"\byarn\b", alles) else "bun" if re.search(r"\bbun\b", alles) else "npm"
     if node and "${{" in str(node): raise Aus("Node-Version nicht aufloesbar")
     erwartet = None if r["fehlerzeile"].startswith("(Befehl)") else re.escape(r["fehlerzeile"][:120])
-    plan = dict(node=s(node) if node else "20", pm=pm, pmv=s(pmv) if pmv else "", env=ctx["env"],
+    plan = dict(node=s(node) if node else "20", pm=pm, pmv=s(pmv) if pmv else (s(bunv) if bunv and pm == "bun" else ""), fetch_depth=tiefe, env=ctx["env"],
                 schritte=schritte, erwartet=erwartet, ignoriert=sorted(set(ignoriert)),
                 node_geraten=node is None, node_datei=nodefile or "")
     if len(json.dumps(plan)) > 60000: raise Aus("Plan zu gross")

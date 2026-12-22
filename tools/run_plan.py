@@ -7,6 +7,14 @@ Ergebnis:
   vorlauf_fehlgeschlagen - ein Schritt VOR dem Ziel scheitert       (Fall nicht auswertbar)"""
 import json, os, re, subprocess, sys, time
 
+BASH = r"C:\Program Files\Git\bin\bash.exe" if os.name == "nt" else "bash"   # unter Windows Git Bash, nicht WSL
+def norm(t):
+    """Vergleichsform: ohne Farbcodes, ohne GitHub-Annotationspraefix, ohne Arbeitsverzeichnis im Pfad"""
+    t = re.sub(r"\x1b\[[0-9;]*m", "", t)
+    t = re.sub(r"##\[(?:error|warning)\]", "", t)
+    t = re.sub(r"/home/runner/work/[^/\s]+/[^/\s]+/(?:src/)?", "<ws>/", t)
+    return re.sub(r"\s+", " ", t)
+
 plan = json.loads(os.environ["PLAN"])
 variante = os.environ["VARIANTE"]
 erg = dict(variante=variante, ergebnis="", schritte=[], fehler_passt=None)
@@ -22,7 +30,7 @@ for i, s in enumerate(plan["schritte"]):
     for k in ("PLAN", "VARIANTE"): env.pop(k, None)
     t = time.time()
     try:
-        p = subprocess.run(["bash", "-eo", "pipefail", "-c", s["run"]], cwd=cwd, env=env,
+        p = subprocess.run([BASH, "-eo", "pipefail", "-c", s["run"]], cwd=cwd, env=env,
                            capture_output=True, text=True, errors="replace", timeout=LIMIT)
         code, out = p.returncode, p.stdout + p.stderr
     except subprocess.TimeoutExpired as e:
@@ -33,7 +41,8 @@ for i, s in enumerate(plan["schritte"]):
     if code != 0:
         erg["ergebnis"] = "ziel_fehlgeschlagen" if i == ziel else "vorlauf_fehlgeschlagen"
         if i == ziel and plan.get("erwartet"):
-            erg["fehler_passt"] = bool(re.search(plan["erwartet"], out))
+            erwartet = re.sub(r"\\(.)", r"\1", plan["erwartet"])   # war re.escape-Text
+            erg["fehler_passt"] = norm(erwartet) in norm(out)
         speichern()
         sys.exit(0)   # der Job soll nicht rot werden; das Ergebnis steht in ergebnis.json
 erg["ergebnis"] = "ziel_ok"

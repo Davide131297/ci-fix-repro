@@ -39,6 +39,7 @@ jobs:
           repository: ${{ inputs.repo }}
           ref: ${{ startsWith(matrix.variante, 'rot') && inputs.rot_sha || inputs.gruen_sha }}
           path: src
+          fetch-depth: ${{ fromJSON(inputs.plan).fetch_depth }}
           persist-credentials: false
 
       - name: Node (feste Version)
@@ -65,6 +66,8 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         if: ${{ fromJSON(inputs.plan).pm == 'bun' }}
+        with:
+          bun-version: ${{ fromJSON(inputs.plan).pmv || 'latest' }}
 
       - name: Schritte des Falls ausfuehren
         # Eingaben nur ueber Umgebungsvariablen, nie direkt in das Skript einsetzen
