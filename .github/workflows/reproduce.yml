@@ -1,0 +1,74 @@
+name: reproduce
+
+# Ein Fall = vier Jobs: dreimal der Stand VOR der Korrektur (muss fehlschlagen),
+# einmal der Stand NACH der Korrektur (muss durchlaufen).
+# Es werden keine Secrets benutzt und nur Leserechte vergeben.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fall:     { description: "Fall-ID (run_id des roten Laufs)", required: true }
+      repo:     { description: "Repository, aus dem der Quellcode kommt (owner/name)", required: true }
+      rot_sha:  { description: "Commit des roten Laufs", required: true }
+      gruen_sha: { description: "Commit des gruenen Laufs", required: true }
+      runner:   { description: "Runner-Label", default: "ubuntu-latest" }
+      plan:     { description: "JSON: Node-Version, Paketmanager, Schritte, erwartete Fehlermeldung", required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  repro:
+    name: ${{ inputs.fall }} / ${{ matrix.variante }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [rot-1, rot-2, rot-3, gruen]
+    steps:
+      - name: Werkzeuge holen (dieses Repo)
+        uses: actions/checkout@v4
+        with:
+          path: tools
+          persist-credentials: false
+
+      - name: Quellcode holen (fremdes Repo, nur lesen)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ startsWith(matrix.variante, 'rot') && inputs.rot_sha || inputs.gruen_sha }}
+          path: src
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ fromJSON(inputs.plan).node }}
+
+      - name: pnpm
+        if: ${{ fromJSON(inputs.plan).pm == 'pnpm' }}
+        run: npm install -g "pnpm@${PMV:-latest}"
+        env:
+          PMV: ${{ fromJSON(inputs.plan).pmv }}
+
+      - name: yarn
+        if: ${{ fromJSON(inputs.plan).pm == 'yarn' }}
+        run: corepack enable
+
+      - uses: oven-sh/setup-bun@v2
+        if: ${{ fromJSON(inputs.plan).pm == 'bun' }}
+
+      - name: Schritte des Falls ausfuehren
+        # Eingaben nur ueber Umgebungsvariablen, nie direkt in das Skript einsetzen
+        run: python3 tools/tools/run_plan.py
+        env:
+          PLAN: ${{ inputs.plan }}
+          VARIANTE: ${{ matrix.variante }}
+
+      - name: Ergebnis sichern
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ergebnis-${{ inputs.fall }}-${{ matrix.variante }}
+          path: ergebnis.json
+          if-no-files-found: warn
