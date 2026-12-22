@@ -88,10 +88,15 @@ def main():
     plaene = [x for x in csv.DictReader((D / "plan_index.csv").open(encoding="utf-8")) if x["status"] == "ok"]
     bisher = lesen()
     fertig = {x["run_id"] for x in bisher}
-    best = {k: [x for x in bisher if x["klasse"] == k and x["status"] == "bestaetigt"] for k in A.klassen.split(",")}
+    pe = D / "ersatz_entfernt.csv"   # nachtraeglich entfernte Faelle (mit Datum und Grund dokumentiert)
+    entfernt = {x["run_id"] for x in csv.DictReader(pe.open(encoding="utf-8"))} if pe.exists() else set()
+    gueltig = [x for x in bisher if x["status"] == "bestaetigt" and x["run_id"] not in entfernt]
+    best = {k: [x for x in gueltig if x["klasse"] == k] for k in A.klassen.split(",")}
     je_repo = {}
-    for x in bisher:
-        if x["status"] == "bestaetigt": je_repo[x["repo"]] = je_repo.get(x["repo"], 0) + 1
+    for x in gueltig: je_repo[x["repo"]] = je_repo.get(x["repo"], 0) + 1
+    # hoechstens ein Fall je rotem Commit
+    rot_sha = lambda rid: json.load((D / "plaene" / f"{rid}.json").open())["rot_sha"]
+    shas = {rot_sha(x["run_id"]) for x in gueltig}
     # je Klasse in Rangfolge, abwechselnd zwischen den Klassen
     schlange = {k: sorted((x for x in plaene if x["klasse"] == k and x["run_id"] not in fertig),
                           key=lambda x: int(x["rang"])) for k in best}
@@ -101,6 +106,8 @@ def main():
             while schlange[k] and bedarf[k] > 0 and len(auswahl) < A.anzahl:
                 x = schlange[k].pop(0)
                 if je_repo.get(x["repo"], 0) >= 3: continue   # Repo-Grenze
+                if rot_sha(x["run_id"]) in shas: continue     # derselbe rote Commit schon vorhanden
+                shas.add(rot_sha(x["run_id"]))
                 je_repo[x["repo"]] = je_repo.get(x["repo"], 0) + 1   # vorsorglich reservieren
                 bedarf[k] -= 1; auswahl.append(zieh[(k, x["run_id"])]); break
     print(f"{len(auswahl)} Faelle werden gestartet:", [(z['klasse'], z['rang']) for z in auswahl], flush=True)
