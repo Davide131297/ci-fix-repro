@@ -41,9 +41,17 @@ jobs:
           path: src
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Node (feste Version)
+        if: ${{ fromJSON(inputs.plan).node_datei == '' }}
+        uses: actions/setup-node@v4
         with:
           node-version: ${{ fromJSON(inputs.plan).node }}
+
+      - name: Node (Version aus Datei, wie im Original)
+        if: ${{ fromJSON(inputs.plan).node_datei != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: src/${{ fromJSON(inputs.plan).node_datei }}
 
       - name: pnpm
         if: ${{ fromJSON(inputs.plan).pm == 'pnpm' }}
