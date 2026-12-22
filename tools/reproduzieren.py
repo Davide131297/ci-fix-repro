@@ -46,8 +46,10 @@ def auswerten(ordner):
     erg = {}
     for p in ordner.glob("*/ergebnis.json"):
         e = json.load(p.open()); erg[e["variante"]] = e
-    if len(erg) < 4: return "nicht_bestaetigt", f"nur {len(erg)} von 4 Ergebnissen (Job abgebrochen oder ohne Ergebnis)"
+    if len(erg) < 4 and not any(e["ergebnis"] == "zeitlimit" for e in erg.values()):
+        return "nicht_bestaetigt", f"nur {len(erg)} von 4 Ergebnissen (Job abgebrochen oder ohne Ergebnis)"
     rot = [erg[f"rot-{i}"] for i in (1, 2, 3)]
+    if any(e["ergebnis"] == "zeitlimit" for e in erg.values()): return "nicht_bestaetigt", "Zeitlimit (20 min) im Zielschritt"
     if any(r["ergebnis"] == "vorlauf_fehlgeschlagen" for r in rot) or erg["gruen"]["ergebnis"] == "vorlauf_fehlgeschlagen":
         return "nicht_bestaetigt", "Vorlauf (Schritt vor dem Ziel) scheitert"
     n = sum(r["ergebnis"] == "ziel_fehlgeschlagen" for r in rot)

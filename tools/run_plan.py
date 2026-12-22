@@ -39,8 +39,8 @@ for i, s in enumerate(plan["schritte"]):
     erg["schritte"].append(dict(nr=i, name=s.get("name", ""), exitcode=code, sekunden=round(time.time() - t),
                                 ende=out[-1500:]))
     if code != 0:
-        erg["ergebnis"] = "ziel_fehlgeschlagen" if i == ziel else "vorlauf_fehlgeschlagen"
-        if i == ziel and plan.get("erwartet"):
+        erg["ergebnis"] = ("zeitlimit" if code == 124 else "ziel_fehlgeschlagen") if i == ziel else "vorlauf_fehlgeschlagen"
+        if i == ziel and code != 124 and plan.get("erwartet"):
             erwartet = re.sub(r"\\(.)", r"\1", plan["erwartet"])   # war re.escape-Text
             erg["fehler_passt"] = norm(erwartet) in norm(out)
         speichern()
